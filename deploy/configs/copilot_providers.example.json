@@ -1,0 +1,25 @@
+{
+  "providers": [
+    {
+      "name": "m5-pro-omlx",
+      "type": "openai",
+      "baseUrl": "http://<YOUR_MAC_HOST>.local:<M5_OMLX_PORT>/v1",
+      "apiKey": "<OMLX_API_KEY>"
+    }
+  ],
+  "models": [
+    {
+      "id": "qwen4-35b-a3b-oq4e",
+      "provider": "m5-pro-omlx",
+      "modelId": "qwen4-35b-a3b-oq4e",
+      "maxPromptTokens": 65536,
+      "maxOutputTokens": 8192,
+      "capabilities": {
+        "supports": {
+          "vision": false,
+          "toolCalls": true
+        }
+      }
+    }
+  ]
+}

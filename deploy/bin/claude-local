@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ENV_FILE="${HOME}/.config/m5-local/env"
+if [ -f "$ENV_FILE" ]; then
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
+fi
+
+if [ -z "${M5_OMLX_TOKEN:-}" ] && [ -f "${HOME}/.omlx/api_key" ]; then
+  M5_OMLX_TOKEN="$(tr -d "\r\n" < "${HOME}/.omlx/api_key")"
+fi
+
+if [ -z "${M5_OMLX_TOKEN:-}" ]; then
+  echo "Missing M5_OMLX_TOKEN. Ask the Mac mini admin for your oMLX token and run:" >&2
+  echo "  /Users/Shared/m5-local-setup.sh --brain-token <pb-token> --omlx-token <omlx-token>" >&2
+  exit 1
+fi
+
+CLAUDE_BIN="${CLAUDE_BIN:-$(command -v claude || true)}"
+if [ -z "$CLAUDE_BIN" ] && [ -x "${HOME}/.local/bin/claude" ]; then
+  CLAUDE_BIN="${HOME}/.local/bin/claude"
+fi
+if [ -z "$CLAUDE_BIN" ] && [ -x "/opt/homebrew/bin/claude" ]; then
+  CLAUDE_BIN="/opt/homebrew/bin/claude"
+fi
+if [ -z "$CLAUDE_BIN" ]; then
+  echo "claude CLI not found on PATH, ~/.local/bin/claude, or /opt/homebrew/bin/claude." >&2
+  exit 1
+fi
+
+if [ -z "${M5_OMLX_URL:-}" ] && [ -n "${M5_OMLX_PORT:-}" ]; then
+  M5_OMLX_URL="http://127.0.0.1:${M5_OMLX_PORT}"
+fi
+if [ -z "${M5_OMLX_URL:-}" ]; then
+  echo "Missing M5_OMLX_URL (or M5_OMLX_PORT). Run m5-local-setup.sh --omlx-port <PORT> ... first." >&2
+  exit 1
+fi
+export ANTHROPIC_BASE_URL="$M5_OMLX_URL"
+export ANTHROPIC_AUTH_TOKEN="$M5_OMLX_TOKEN"
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+export ANTHROPIC_MODEL="${M5_CLAUDE_MODEL:-qwen4-35b-a3b-oq4e}"
+export ANTHROPIC_SMALL_FAST_MODEL="${M5_CLAUDE_SMALL_MODEL:-$ANTHROPIC_MODEL}"
+
+has_model=0
+has_mcp=0
+for arg in "$@"; do
+  case "$arg" in
+    --model|--model=*) has_model=1 ;;
+    --mcp-config|--mcp-config=*) has_mcp=1 ;;
+  esac
+done
+
+extra_args=()
+if [ "$has_model" -eq 0 ]; then
+  extra_args+=(--model "$ANTHROPIC_MODEL")
+fi
+if [ "$has_mcp" -eq 0 ] && [ -f "${HOME}/.config/m5-local/mcp.json" ]; then
+  extra_args+=(--mcp-config "${HOME}/.config/m5-local/mcp.json")
+fi
+
+exec "$CLAUDE_BIN" "${extra_args[@]}" "$@"

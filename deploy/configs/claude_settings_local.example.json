@@ -1,0 +1,9 @@
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "http://<YOUR_MAC_HOST>.local:<M5_OMLX_PORT>",
+    "ANTHROPIC_AUTH_TOKEN": "<OMLX_API_KEY>",
+    "ANTHROPIC_MODEL": "qwen4-35b-a3b-oq4e",
+    "ANTHROPIC_SMALL_FAST_MODEL": "qwen4-35b-a3b-oq4e",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+  }
+}

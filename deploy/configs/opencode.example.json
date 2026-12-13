@@ -1,0 +1,60 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "m5-local": {
+      "name": "M5 Pro Local (Brain Gateway)",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "env": [
+        "M5_BRAIN_TOKEN"
+      ],
+      "settings": {
+        "baseURL": "http://<YOUR_MAC_HOST>.local:<M5_BRAIN_GW_PORT>/v1",
+        "timeout": 300000
+      },
+      "models": {
+        "qwen4-35b-a3b-oq4e": {
+          "name": "Qwen4-35B-A3B-oQ4e (Primary)",
+          "capabilities": {
+            "tools": true,
+            "temperature": true
+          },
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          }
+        },
+        "qwen3.8-27b-oq4e": {
+          "name": "Qwen3.8-27B-oQ4e (Dense Verifier)",
+          "capabilities": {
+            "tools": true,
+            "temperature": true
+          },
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          }
+        }
+      }
+    }
+  },
+  "mcp": {
+    "servers": {
+      "m5-local-harness": {
+        "type": "remote",
+        "url": "http://<YOUR_MAC_HOST>.local:<M5_HARNESS_MCP_PORT>/mcp",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:M5_MCP_TOKEN}"
+        }
+      },
+      "personal-brain": {
+        "type": "remote",
+        "url": "http://<YOUR_MAC_HOST>.local:<M5_PERSONAL_BRAIN_PORT>/mcp",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:M5_MCP_TOKEN}"
+        }
+      }
+    }
+  }
+}

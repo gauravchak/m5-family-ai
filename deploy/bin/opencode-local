@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ENV_FILE="${HOME}/.config/m5-local/env"
+if [ -f "$ENV_FILE" ]; then
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
+fi
+
+if [ -z "${M5_BRAIN_TOKEN:-}" ]; then
+  echo "Missing M5_BRAIN_TOKEN. Run /Users/Shared/m5-local-setup.sh --brain-token <pb-token> first." >&2
+  exit 1
+fi
+
+OPENCODE_BIN="${OPENCODE_BIN:-$(command -v opencode || true)}"
+if [ -z "$OPENCODE_BIN" ] && [ -x "/opt/homebrew/bin/opencode" ]; then
+  OPENCODE_BIN="/opt/homebrew/bin/opencode"
+fi
+if [ -z "$OPENCODE_BIN" ]; then
+  echo "opencode CLI not found on PATH or /opt/homebrew/bin/opencode." >&2
+  exit 1
+fi
+
+if [ -f "${HOME}/.config/m5-local/opencode.json" ]; then
+  export OPENCODE_CONFIG="${HOME}/.config/m5-local/opencode.json"
+fi
+
+exec "$OPENCODE_BIN" --standalone "$@"

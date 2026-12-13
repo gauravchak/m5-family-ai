@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.local.omlx</string>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>WorkingDirectory</key><string>__HOME__/.omlx</string>
+  <key>StandardOutPath</key><string>__HOME__/.omlx/logs/omlx.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/.omlx/logs/omlx.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key><string>__HOME__</string>
+    <key>MLX_METAL_FAST_SYNCH</key><string>1</string>
+    <key>OMLX_SUPERVISED</key><string>launchd</string>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__OMLX_BIN__</string>
+    <string>serve</string>
+    <string>--model-dir</string><string>__HOME__/.omlx/models</string>
+    <string>--no-hf-cache</string>
+    <string>--host</string><string>0.0.0.0</string>
+    <string>--port</string><string>__M5_OMLX_PORT__</string>
+    <string>--memory-guard-gb</string><string>38</string>
+    <string>--paged-ssd-cache-dir</string><string>__HOME__/.cache/omlx-ssd</string>
+    <string>--paged-ssd-cache-max-size</string><string>40GB</string>
+    <string>--hot-cache-max-size</string><string>4GB</string>
+    <string>--hot-cache-write-through</string>
+    <string>--max-concurrent-requests</string><string>4</string>
+  </array>
+</dict>
+</plist>

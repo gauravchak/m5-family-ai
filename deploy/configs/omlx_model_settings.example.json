@@ -1,0 +1,25 @@
+{
+  "version": 3,
+  "models": {
+    "qwen4-35b-a3b-oq4e": {
+      "external_engine": "splash",
+      "qwen4_ple_ssd_offload": true,
+      "turboquant_kv_enabled": false,
+      "trust_remote_code": true
+    },
+    "qwen3.6-35b-a3b-4bit": {
+      "external_engine": "splash",
+      "turboquant_kv_enabled": false
+    },
+    "qwen3.8-27b-oq4e": {
+      "external_engine": "splash",
+      "turboquant_kv_enabled": false
+    },
+    "gemma-4-26b-a4b-it-4bit": {
+      "turboquant_kv_enabled": true,
+      "turboquant_kv_scheme": "turboquant",
+      "turboquant_kv_bits": 4.0,
+      "turboquant_skip_last": true
+    }
+  }
+}

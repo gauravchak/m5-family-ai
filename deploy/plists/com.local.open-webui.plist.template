@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.local.open-webui</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>WorkingDirectory</key><string>__OPENWEBUI_DIR__</string>
+  <key>StandardOutPath</key><string>__OPENWEBUI_DIR__/logs/open-webui.log</string>
+  <key>StandardErrorPath</key><string>__OPENWEBUI_DIR__/logs/open-webui.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>ANONYMIZED_TELEMETRY</key><string>False</string>
+    <key>DO_NOT_TRACK</key><string>True</string>
+    <key>SCARF_NO_ANALYTICS</key><string>True</string>
+    <key>WEBUI_AUTH</key><string>True</string>
+    <key>WEBUI_SECRET_KEY</key><string>__WEBUI_SECRET__</string>
+    <key>BYPASS_MODEL_ACCESS_CONTROL</key><string>True</string>
+    <key>ENABLE_OLLAMA_API</key><string>False</string>
+    <key>ENABLE_OPENAI_API</key><string>True</string>
+    <key>OPENAI_API_BASE_URL</key><string>http://127.0.0.1:__M5_OMLX_PORT__/v1</string>
+    <key>OPENAI_API_KEY</key><string>__OMLX_KEY__</string>
+    <key>RAG_EMBEDDING_ENGINE</key><string>openai</string>
+    <key>RAG_EMBEDDING_MODEL</key><string>qwen3-embedding-4b-4bit</string>
+    <key>RAG_OPENAI_API_BASE_URL</key><string>http://127.0.0.1:__M5_OMLX_PORT__/v1</string>
+    <key>RAG_OPENAI_API_KEY</key><string>__OMLX_KEY__</string>
+    <key>ENABLE_WEB_SEARCH</key><string>True</string>
+    <key>ENABLE_RAG_WEB_SEARCH</key><string>True</string>
+    <key>WEB_SEARCH_ENGINE</key><string>duckduckgo</string>
+    <key>WEB_SEARCH_RESULT_COUNT</key><string>5</string>
+    <key>DEFAULT_MODELS</key><string>qwen4-35b-a3b-oq4e</string>
+    <key>DATA_DIR</key><string>__OPENWEBUI_DIR__/data</string>
+    <key>HOME</key><string>__HOME__</string>
+    <key>PATH</key><string>__OPENWEBUI_DIR__/.venv/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__OPENWEBUI_DIR__/.venv/bin/open-webui</string>
+    <string>serve</string>
+    <string>--host</string><string>0.0.0.0</string>
+    <string>--port</string><string>__M5_OPENWEBUI_PORT__</string>
+  </array>
+</dict>
+</plist>

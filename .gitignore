@@ -1,0 +1,26 @@
+# Python & virtual environments
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Strictly local personal data, keys, and runtime outputs (NEVER commit)
+*.db
+*.db-wal
+*.db-shm
+*.key
+*api_key*
+*gateway_keys*.json
+*user_aliases*.json
+!deploy/configs/*.example.json
+.env
+.env.*
+*.local.json
+*.plist
+runs/
+flywheel/
+logs/
+tasks/custom_tasks.py

@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "m5-family-ai"
+version = "0.1.0"
+description = "Privacy-safe Apple Silicon home AI & local coding appliance: oMLX + Splash, Open WebUI family/homework chat, Personal-Brain isolated memory, dual-mode Claude Code/OpenCode, and Harness RSI optimization."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "aiohttp>=3.9",
+  "curl_cffi>=0.7",
+  "httpx>=0.27",
+  "mcp>=2.0",
+  "pydantic>=2.7",
+  "sqlite-vec>=0.1.6",
+  "torch>=2.2",
+  "uvicorn>=0.30",
+  "yfinance>=0.2.50",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["personal_brain*", "harness_lab*", "tasks*", "scripts*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

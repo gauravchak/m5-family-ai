@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.local.harness-mcp</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>WorkingDirectory</key><string>__REPO_DIR__</string>
+  <key>StandardOutPath</key><string>__HOME__/.omlx/logs/harness-mcp.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/.omlx/logs/harness-mcp.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PYTHONPATH</key><string>__REPO_DIR__</string>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>OMLX_BASE_URL</key><string>http://127.0.0.1:__M5_OMLX_PORT__/v1</string>
+    <key>PERSONAL_BRAIN_URL</key><string>http://127.0.0.1:__M5_PERSONAL_BRAIN_PORT__</string>
+    <key>M5_HARNESS_MCP_PORT</key><string>__M5_HARNESS_MCP_PORT__</string>
+  </dict>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PYTHON__</string>
+    <string>-m</string><string>harness_lab.mcp_server</string>
+    <string>--transport</string><string>streamable-http</string>
+    <string>--host</string><string>0.0.0.0</string>
+    <string>--port</string><string>__M5_HARNESS_MCP_PORT__</string>
+  </array>
+</dict>
+</plist>
