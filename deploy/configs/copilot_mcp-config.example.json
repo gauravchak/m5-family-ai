@@ -1,17 +1,17 @@
 {
   "mcpServers": {
-    "m5-local-harness": {
-      "type": "http",
-      "url": "http://<YOUR_MAC_HOST>.local:<M5_HARNESS_MCP_PORT>/mcp",
-      "headers": {
-        "Authorization": "Bearer <OMLX_API_KEY>"
-      }
-    },
     "personal-brain": {
       "type": "http",
       "url": "http://<YOUR_MAC_HOST>.local:<M5_PERSONAL_BRAIN_PORT>/mcp",
       "headers": {
-        "Authorization": "Bearer <OMLX_API_KEY>"
+        "Authorization": "Bearer <PB_USER_TOKEN>"
+      }
+    },
+    "m5-local-harness": {
+      "type": "http",
+      "url": "http://127.0.0.1:<M5_HARNESS_MCP_PORT>/mcp",
+      "headers": {
+        "Authorization": "Bearer <ADMIN_HARNESS_TOKEN>"
       }
     }
   }

@@ -120,6 +120,7 @@ def _fetch_snapshot_sync() -> str:
         {
             "source": "yfinance + FRED",
             "fetched_at_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "cache_ttl_seconds": int(_SNAPSHOT_TTL_S),
             "snapshot": rows,
             "fred_rates": macro,
         },

@@ -1,14 +1,8 @@
-"""Universal OpenAI-Compatible Brain Gateway.
+"""OpenAI Chat Completions Brain Gateway.
 
-Sits transparently in front of local `oMLX` and `Personal-Brain` so ANY
-OpenAI-compatible Web UI (LibreChat, AnythingLLM, Open WebUI, mobile apps, etc.)
-automatically receives `<personal_intelligence>` context injection and async turn
-capture without requiring UI-specific plugins.
-
-Endpoints:
-  - `GET  /health`                Health status (no auth, no secrets)
-  - `POST /v1/chat/completions`   Context recall + prompt injection + streaming/JSON proxy + turn capture
-  - `ALL  /v1/...`                Transparent pass-through to oMLX (`/v1/models`, `/v1/embeddings`, etc.)
+Sits transparently in front of local `oMLX` and `Personal-Brain` so `POST /v1/chat/completions`
+clients automatically receive `<personal_intelligence>` context injection and async turn retention
+while `/v1/models` and other `/v1/*` endpoints pass through cleanly without memory mutation.
 """
 
 from __future__ import annotations
@@ -20,12 +14,15 @@ import json
 import logging
 import os
 import pathlib
+import stat
+import threading
+from collections.abc import Callable
 from typing import Any
 
 import httpx
 
 from personal_brain.embeddings import default_omlx_url, read_api_key
-from personal_brain.store import DEFAULT_ALIASES_PATH
+from personal_brain.store import DEFAULT_ALIASES_PATH, validate_aliases
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("personal_brain.gateway")
@@ -96,25 +93,49 @@ def _inject_context(messages: list[dict[str, Any]], context_block: str) -> list[
 
 
 class _JsonFileCache:
-    """Reloads a JSON dict only when file mtime changes."""
+    """Thread-safe mtime cache with fail-closed reload semantics on malformed credential files."""
 
-    def __init__(self, path: pathlib.Path | None) -> None:
+    def __init__(
+        self,
+        path: pathlib.Path | None,
+        *,
+        fail_closed_on_error: bool = True,
+        validator: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+    ) -> None:
         self._path = path
+        self._fail_closed = fail_closed_on_error
+        self._validator = validator
+        self._lock = threading.Lock()
         self._mtime: float = -1.0
         self._data: dict[str, Any] = {}
 
     def get(self) -> dict[str, Any]:
-        if self._path is None or not self._path.is_file():
+        if self._path is None:
             return {}
-        try:
-            mtime = self._path.stat().st_mtime
-            if mtime != self._mtime:
-                loaded = json.loads(self._path.read_text(encoding="utf-8"))
-                self._data = loaded if isinstance(loaded, dict) else {}
-                self._mtime = mtime
-        except Exception:
-            pass
-        return self._data
+        with self._lock:
+            if not self._path.is_file():
+                self._data = {}
+                self._mtime = -1.0
+                return {}
+            try:
+                st = self._path.stat()
+                if stat.S_IMODE(st.st_mode) & 0o077:
+                    log.warning("Config file %s has permissive mode %o; recommend chmod 600.", self._path, stat.S_IMODE(st.st_mode))
+                mtime = st.st_mtime
+                if mtime != self._mtime:
+                    loaded = json.loads(self._path.read_text(encoding="utf-8"))
+                    if not isinstance(loaded, dict):
+                        raise ValueError("Expected top-level JSON object")
+                    if self._validator is not None:
+                        loaded = self._validator(loaded)
+                    self._data = loaded
+                    self._mtime = mtime
+            except Exception as exc:
+                log.warning("Failed reloading %s: %s", self._path, exc)
+                if self._fail_closed:
+                    self._data = {}
+                    self._mtime = -1.0
+            return dict(self._data)
 
 
 class BrainGatewayApp:
@@ -140,8 +161,8 @@ class BrainGatewayApp:
         self.brain_url = eff_brain.rstrip("/")
         self._master_key = read_api_key() if master_api_key is None else master_api_key
         self._allow_no_auth = allow_no_auth
-        self._keys_cache = _JsonFileCache(keys_path)
-        self._aliases_cache = _JsonFileCache(aliases_path)
+        self._keys_cache = _JsonFileCache(keys_path, fail_closed_on_error=True)
+        self._aliases_cache = _JsonFileCache(aliases_path, fail_closed_on_error=True, validator=validate_aliases)
         self._default_user = default_user
         self._omlx_transport = omlx_transport
         self._brain_transport = brain_transport
@@ -190,7 +211,11 @@ class BrainGatewayApp:
 
         def _apply_alias(raw_uid: str) -> str:
             uid = (raw_uid or self._default_user).strip()
-            return str(aliases.get(uid, uid))
+            seen: set[str] = set()
+            while uid in aliases and uid not in seen:
+                seen.add(uid)
+                uid = str(aliases[uid])
+            return uid
 
         if provided and provided in keys_map:
             entry = keys_map[provided]
@@ -198,14 +223,36 @@ class BrainGatewayApp:
                 uid = _apply_alias(entry)
                 return True, uid, uid
             if isinstance(entry, dict):
-                uid = str(entry.get("user_id") or self._default_user)
-                if entry.get("allow_header_override"):
-                    uid = (
+                role = str(entry.get("role") or ("admin" if entry.get("is_admin") else "user")).strip().lower()
+                if role not in ("user", "identity_proxy", "admin"):
+                    log.warning("Rejected gateway token with invalid role %r", role)
+                    return False, "", ""
+                if role == "identity_proxy":
+                    delegated = (
+                        headers.get("x-openwebui-user-id")
+                        or headers.get("x-user-id")
+                        or payload_user
+                        or ""
+                    ).strip()
+                    if not delegated:
+                        return False, "", ""
+                    canon = _apply_alias(delegated)
+                    uname = headers.get("x-user-name") or canon
+                    return True, canon, uname
+                if role == "admin":
+                    raw_uid = (
                         headers.get("x-user-id")
                         or headers.get("x-openwebui-user-id")
                         or payload_user
-                        or uid
+                        or str(entry.get("user_id") or self._default_user)
                     )
+                    canon = _apply_alias(str(raw_uid))
+                    uname = headers.get("x-user-name") or str(entry.get("user_name") or canon)
+                    return True, canon, uname
+                # Scoped `user` credential: strictly bound to server-side user_id; ignores headers & payload.
+                uid = str(entry.get("user_id") or "").strip()
+                if not uid:
+                    return False, "", ""
                 canon = _apply_alias(uid)
                 uname = str(entry.get("user_name") or canon)
                 return True, canon, uname

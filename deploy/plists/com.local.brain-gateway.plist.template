@@ -20,7 +20,7 @@
   <array>
     <string>__PYTHON__</string>
     <string>-m</string><string>personal_brain.gateway</string>
-    <string>--host</string><string>0.0.0.0</string>
+    <string>--host</string><string>__M5_GW_BIND__</string>
     <string>--port</string><string>__M5_BRAIN_GW_PORT__</string>
   </array>
 </dict>

@@ -21,7 +21,7 @@
     <string>__PYTHON__</string>
     <string>-m</string><string>harness_lab.mcp_server</string>
     <string>--transport</string><string>streamable-http</string>
-    <string>--host</string><string>0.0.0.0</string>
+    <string>--host</string><string>__M5_HARNESS_BIND__</string>
     <string>--port</string><string>__M5_HARNESS_MCP_PORT__</string>
   </array>
 </dict>

@@ -25,6 +25,7 @@ import sys
 import threading
 import time
 import urllib.request
+import uuid
 from datetime import datetime, timezone
 from typing import Any
 
@@ -194,12 +195,16 @@ def _parse_verify_cmd(verify_cmd: str) -> list[str]:
     parts = shlex.split(verify_cmd)
     if not parts:
         return []
-    exe_name = pathlib.Path(parts[0]).name
+    if "/" in parts[0] or "\\" in parts[0]:
+        raise ValueError(f"verify_cmd must use a bare executable name, not a path: {parts[0]!r}")
+    exe_name = parts[0]
     if exe_name not in _ALLOWED_VERIFY_BINS:
         raise ValueError(
             f"verify_cmd executable {exe_name!r} not in allowlist {sorted(_ALLOWED_VERIFY_BINS)} "
             "(set HARNESS_ALLOW_UNSAFE_VERIFY=1 to override)"
         )
+    if exe_name in ("python", "python3") and any(a == "-c" or a.startswith("-c") for a in parts[1:]):
+        raise ValueError("Inline 'python -c' is disallowed in verify_cmd (set HARNESS_ALLOW_UNSAFE_VERIFY=1 to override)")
     return parts
 
 
@@ -356,10 +361,11 @@ def local_solve_subtask(
     )
     effective_prompt = f"{brain_ctx}\n\n### Task\n{task_prompt}" if brain_ctx else task_prompt
 
-    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    run_id = f"{ts}_{repo.name}_{mode}"
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
+    run_id = f"{ts}_{uuid.uuid4().hex[:6]}_{repo.name}_{mode}"
+    (FLYWHEEL_DIR / "mcp_runs").mkdir(parents=True, exist_ok=True)
     run_dir = FLYWHEEL_DIR / "mcp_runs" / run_id
-    run_dir.mkdir(parents=True, exist_ok=True)
+    run_dir.mkdir(parents=False, exist_ok=False)
     for d in (FLYWHEEL_DIR, FLYWHEEL_DIR / "mcp_runs", run_dir):
         try:
             os.chmod(d, 0o700)
@@ -516,13 +522,35 @@ def local_review_diff(
             timeout=15,
         )
         raw_diff = (proc.stdout or "").strip()
-        if not raw_diff:
+        untracked_proc = subprocess.run(
+            ["git", "ls-files", "--others", "--exclude-standard"],
+            cwd=str(repo),
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        untracked_sections: list[str] = []
+        for rel in [ln.strip() for ln in (untracked_proc.stdout or "").splitlines() if ln.strip()][:10]:
+            fp = (repo / rel).resolve()
+            try:
+                fp.relative_to(repo)
+            except ValueError:
+                continue
+            if fp.is_file() and fp.stat().st_size <= 64_000:
+                try:
+                    untracked_sections.append(f"### New Untracked File: {rel}\n```\n{fp.read_text(errors='replace')[:8000]}\n```")
+                except Exception:
+                    pass
+        if not raw_diff and not untracked_sections:
             return {
                 "model": model,
-                "review": "No uncommitted git diff found in repository.",
+                "review": "No uncommitted git diff or untracked files found in repository.",
                 "latency_s": 0.0,
             }
-        payload_parts.append("### Working Tree Diff\n```diff\n" + raw_diff[:30000] + "\n```")
+        if raw_diff:
+            payload_parts.append("### Working Tree Diff\n```diff\n" + raw_diff[:30000] + "\n```")
+        if untracked_sections:
+            payload_parts.extend(untracked_sections)
 
     checklist = (
         "Focus intensely on silent ML/PyTorch & algorithmic bug traps:\n"

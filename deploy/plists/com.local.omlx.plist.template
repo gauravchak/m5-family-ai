@@ -22,7 +22,7 @@
     <string>serve</string>
     <string>--model-dir</string><string>__HOME__/.omlx/models</string>
     <string>--no-hf-cache</string>
-    <string>--host</string><string>0.0.0.0</string>
+    <string>--host</string><string>__M5_OMLX_BIND__</string>
     <string>--port</string><string>__M5_OMLX_PORT__</string>
     <string>--memory-guard-gb</string><string>38</string>
     <string>--paged-ssd-cache-dir</string><string>__HOME__/.cache/omlx-ssd</string>

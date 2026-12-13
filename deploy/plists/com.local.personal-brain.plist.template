@@ -21,7 +21,7 @@
     <string>__PYTHON__</string>
     <string>-m</string><string>personal_brain.server</string>
     <string>--transport</string><string>http</string>
-    <string>--host</string><string>0.0.0.0</string>
+    <string>--host</string><string>__M5_BRAIN_BIND__</string>
     <string>--port</string><string>__M5_PERSONAL_BRAIN_PORT__</string>
   </array>
 </dict>

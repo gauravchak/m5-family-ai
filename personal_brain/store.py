@@ -42,6 +42,44 @@ def _norm_entity(name: str) -> str:
     return re.sub(r"\s+", " ", (name or "").strip()).lower()
 
 
+_VALID_USER_RE = re.compile(r"^[A-Za-z0-9._:@+-]{1,128}$")
+
+
+def validate_aliases(raw: dict[str, Any] | None, *, max_hops: int = 2) -> dict[str, str]:
+    """Validate user alias mappings, rejecting empty targets, invalid chars, cycles, and deep chains."""
+    if not raw:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("Aliases config must be a JSON object mapping alias_id -> canonical_user_id.")
+    cleaned: dict[str, str] = {}
+    for k, v in raw.items():
+        if not isinstance(k, str) or not isinstance(v, str):
+            raise ValueError(f"Alias entries must be strings: {k!r} -> {v!r}")
+        ak = k.strip()
+        av = v.strip()
+        if not ak or not av:
+            raise ValueError("Alias keys and canonical targets must be non-empty.")
+        if not _VALID_USER_RE.fullmatch(ak) or not _VALID_USER_RE.fullmatch(av):
+            raise ValueError(f"Invalid characters in user alias mapping: {ak!r} -> {av!r}")
+        if ak == av:
+            raise ValueError(f"Self-referential alias not allowed: {ak!r}")
+        cleaned[ak] = av
+
+    for start in cleaned:
+        cur = start
+        seen: set[str] = set()
+        hops = 0
+        while cur in cleaned:
+            if cur in seen:
+                raise ValueError(f"Cyclic alias detected involving {start!r}")
+            seen.add(cur)
+            cur = cleaned[cur]
+            hops += 1
+            if hops > max_hops:
+                raise ValueError(f"Alias chain exceeds max depth ({max_hops}) starting at {start!r}")
+    return cleaned
+
+
 class BrainStore:
     """Thread-safe local cognitive memory database powered by SQLite WAL + FTS5 + sqlite-vec."""
 
@@ -59,21 +97,28 @@ class BrainStore:
             pass
         self.embed_dim = embed_dim
         self._lock = threading.RLock()
-        self._aliases: dict[str, str] = dict(aliases or {})
+        self._aliases: dict[str, str] = validate_aliases(aliases or {})
         if not aliases and DEFAULT_ALIASES_PATH.is_file():
             try:
-                self._aliases.update(json.loads(DEFAULT_ALIASES_PATH.read_text()))
-            except Exception:
-                pass
+                loaded = json.loads(DEFAULT_ALIASES_PATH.read_text(encoding="utf-8"))
+                self._aliases.update(validate_aliases(loaded))
+            except Exception as exc:
+                raise ValueError(f"Invalid user aliases file {DEFAULT_ALIASES_PATH}: {exc}") from exc
         self._init_schema()
 
     def resolve_user(self, user_id: str) -> str:
         uid = (user_id or "default").strip()
-        return self._aliases.get(uid, uid)
+        seen: set[str] = set()
+        while uid in self._aliases and uid not in seen:
+            seen.add(uid)
+            uid = self._aliases[uid]
+        return uid
 
     def set_alias(self, alias_id: str, canonical_user_id: str) -> None:
         with self._lock:
-            self._aliases[alias_id.strip()] = canonical_user_id.strip()
+            candidate = dict(self._aliases)
+            candidate[alias_id.strip()] = canonical_user_id.strip()
+            self._aliases = validate_aliases(candidate)
             with self._connect() as conn:
                 conn.execute(
                     "INSERT INTO user_aliases(alias_id, user_id, updated_at) VALUES (?, ?, ?) "
@@ -87,6 +132,7 @@ class BrainStore:
         conn.row_factory = sqlite3.Row
         conn.enable_load_extension(True)
         sqlite_vec.load(conn)
+        conn.execute("PRAGMA busy_timeout=30000;")
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA synchronous=NORMAL;")
         conn.execute("PRAGMA foreign_keys=ON;")

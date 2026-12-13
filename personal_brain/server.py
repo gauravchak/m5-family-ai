@@ -44,8 +44,13 @@ DEFAULT_DREAM_INTERVAL_S = int(os.environ.get("PERSONAL_BRAIN_DREAM_INTERVAL_S",
 
 @dataclasses.dataclass(frozen=True)
 class Principal:
-    user_id: str
-    is_admin: bool = False
+    principal_id: str
+    canonical_user_id: str
+    role: str = "user"  # "user" | "identity_proxy" | "admin"
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == "admin"
 
 
 _CURRENT_PRINCIPAL: contextvars.ContextVar[Principal | None] = contextvars.ContextVar(
@@ -70,25 +75,29 @@ mcp = MCPServer(
 
 
 def _enforce_user_scope(requested_user_id: str | None) -> str:
-    """Resolve effective user_id from the authenticated Principal, blocking cross-user access."""
+    """Resolve effective canonical user_id from the authenticated Principal, blocking cross-user access."""
+    req = (requested_user_id or "").strip()
     principal = _CURRENT_PRINCIPAL.get()
     if principal is None:
-        return requested_user_id or DEFAULT_USER
+        return _store.resolve_user(req or DEFAULT_USER)
     if principal.is_admin:
-        return requested_user_id or principal.user_id
-    if (
-        requested_user_id
-        and requested_user_id != DEFAULT_USER
-        and _store.resolve_user(requested_user_id) != _store.resolve_user(principal.user_id)
-    ):
-        raise PermissionError(f"User scope violation: token bound to '{principal.user_id}'")
-    return principal.user_id
+        return _store.resolve_user(req or principal.canonical_user_id)
+    if principal.role == "identity_proxy":
+        if not req:
+            raise PermissionError("Delegated proxy credential requires an explicit non-empty user_id.")
+        return _store.resolve_user(req)
+    # Ordinary scoped `user` token: omitting user_id targets own canonical account; any other user_id fails closed.
+    if req:
+        resolved_req = _store.resolve_user(req)
+        if req not in (principal.principal_id, principal.canonical_user_id) and resolved_req != principal.canonical_user_id:
+            raise PermissionError(f"User scope violation: token bound to '{principal.principal_id}'")
+    return principal.canonical_user_id
 
 
 @mcp.tool()
 def brain_recall(
     query: str,
-    user_id: str = DEFAULT_USER,
+    user_id: str = "",
     persona: str = "auto",
     limit: int = 8,
     include_historical: bool = False,
@@ -107,7 +116,7 @@ def brain_recall(
 @mcp.tool()
 def brain_retain(
     content: str,
-    user_id: str = DEFAULT_USER,
+    user_id: str = "",
     source: str = "mcp",
     persona: str = "default",
     category: str = "auto",
@@ -125,7 +134,7 @@ def brain_retain(
 
 
 @mcp.tool()
-def brain_profile(user_id: str = DEFAULT_USER, persona: str = "auto") -> dict[str, Any]:
+def brain_profile(user_id: str = "", persona: str = "auto") -> dict[str, Any]:
     """Inspect a user's synthesized Honcho Persona Cards and active high-utility facts."""
     eff_user = _enforce_user_scope(user_id)
     canon = _store.resolve_user(eff_user)
@@ -140,7 +149,7 @@ def brain_profile(user_id: str = DEFAULT_USER, persona: str = "auto") -> dict[st
 @mcp.tool()
 def brain_reflect(
     question: str,
-    user_id: str = DEFAULT_USER,
+    user_id: str = "",
     persona: str = "auto",
 ) -> dict[str, Any]:
     """Hindsight Reflect: reason across Mental Models, active/superseded facts, graph paths, and raw logs."""
@@ -152,7 +161,7 @@ def brain_reflect(
 def brain_forget_or_supersede(
     fact_id_or_query: str,
     reason: str = "user_requested",
-    user_id: str = DEFAULT_USER,
+    user_id: str = "",
 ) -> dict[str, Any]:
     """Close (`valid_to = now`) matching active facts while preserving audit timeline."""
     eff_user = _enforce_user_scope(user_id)
@@ -161,17 +170,24 @@ def brain_forget_or_supersede(
 
 
 @mcp.tool()
-def brain_consolidate(user_id: str = DEFAULT_USER, sync_flywheel: bool = True) -> dict[str, Any]:
-    """Run Sleep-Time consolidation (optionally ingesting recent harness-lab flywheel traces)."""
+def brain_consolidate(user_id: str = "", sync_flywheel: bool | None = None) -> dict[str, Any]:
+    """Run Sleep-Time consolidation (global flywheel ingestion restricted to admin principals)."""
+    principal = _CURRENT_PRINCIPAL.get()
     eff_user = _enforce_user_scope(user_id)
-    fly = _consolidator.sync_flywheel(user_id=eff_user) if sync_flywheel else {"imported": 0}
+    if principal is not None and not principal.is_admin:
+        if sync_flywheel:
+            raise PermissionError("Global flywheel sync requires admin privileges.")
+        do_sync = False
+    else:
+        do_sync = True if sync_flywheel is None else bool(sync_flywheel)
+    fly = _consolidator.sync_flywheel(user_id=eff_user) if do_sync else {"imported": 0}
     dream = _consolidator.dream_consolidate(user_id=eff_user)
     return {"flywheel_sync": fly, "dream": dream}
 
 
 @mcp.tool()
-def brain_status(user_id: str = DEFAULT_USER) -> dict[str, Any]:
-    """Return Personal-Brain statistics for the resolved user."""
+def brain_status(user_id: str = "") -> dict[str, Any]:
+    """Return Personal-Brain statistics strictly scoped to the resolved user."""
     eff_user = _enforce_user_scope(user_id)
     return _store.stats(eff_user)
 
@@ -244,7 +260,7 @@ class _PersonalBrainHTTPApp:
         self._mcp_app = mcp_app
         self._expected = expected_token
         self._allow_no_auth = allow_no_auth
-        self._keys_cache = _JsonFileCache(keys_path)
+        self._keys_cache = _JsonFileCache(keys_path, fail_closed_on_error=True)
         self._dream_stop = asyncio.Event()
         self._dream_task: asyncio.Task[None] | None = None
 
@@ -253,14 +269,23 @@ class _PersonalBrainHTTPApp:
         if provided and provided in keys_map:
             entry = keys_map[provided]
             if isinstance(entry, str):
-                return Principal(user_id=_store.resolve_user(entry), is_admin=False)
+                uid = entry.strip()
+                return Principal(principal_id=uid, canonical_user_id=_store.resolve_user(uid), role="user") if uid else None
             if isinstance(entry, dict):
-                uid = str(entry.get("user_id") or DEFAULT_USER)
-                return Principal(user_id=_store.resolve_user(uid), is_admin=bool(entry.get("is_admin", False)))
+                role = str(entry.get("role") or ("admin" if entry.get("is_admin") else "user")).strip().lower()
+                if role not in ("user", "identity_proxy", "admin"):
+                    return None
+                uid = str(entry.get("user_id") or "").strip()
+                if role == "identity_proxy":
+                    return Principal(principal_id=uid or "identity_proxy", canonical_user_id="", role="identity_proxy")
+                if not uid and role == "user":
+                    return None
+                eff_uid = uid or DEFAULT_USER
+                return Principal(principal_id=eff_uid, canonical_user_id=_store.resolve_user(eff_uid), role=role)
         if self._allow_no_auth:
-            return Principal(user_id=DEFAULT_USER, is_admin=True)
+            return Principal(principal_id=DEFAULT_USER, canonical_user_id=_store.resolve_user(DEFAULT_USER), role="admin")
         if self._expected and provided and hmac.compare_digest(provided, self._expected):
-            return Principal(user_id=DEFAULT_USER, is_admin=True)
+            return Principal(principal_id=DEFAULT_USER, canonical_user_id=_store.resolve_user(DEFAULT_USER), role="admin")
         return None
 
     async def _send_json(self, send: Any, status: int, data: Any, extra_headers: list[tuple[bytes, bytes]] | None = None) -> None:
@@ -424,6 +449,9 @@ class _PersonalBrainHTTPApp:
             req_uid = payload.get("user_id")
             if principal.is_admin:
                 target_uid = str(req_uid) if req_uid else None
+            elif principal.role == "identity_proxy":
+                await self._send_json(send, 403, {"error": "Proxy credentials cannot trigger consolidation"})
+                return
             else:
                 try:
                     target_uid = _enforce_user_scope(str(req_uid) if req_uid else None)
@@ -440,8 +468,10 @@ class _PersonalBrainHTTPApp:
         if path == "/api/v1/stats" and method == "GET":
             if principal.is_admin:
                 await self._send_json(send, 200, _store.stats())
+            elif principal.role == "identity_proxy":
+                await self._send_json(send, 403, {"error": "Proxy credentials cannot read stats"})
             else:
-                await self._send_json(send, 200, _store.stats(principal.user_id))
+                await self._send_json(send, 200, _store.stats(principal.canonical_user_id))
             return
 
         await self._mcp_app(scope, receive, send)

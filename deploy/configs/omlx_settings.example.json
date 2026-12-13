@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "server": {
-    "host": "0.0.0.0",
+    "host": "<M5_OMLX_BIND>",
     "port": "<M5_OMLX_PORT>",
     "log_level": "info",
     "cors_origins": [

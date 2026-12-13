@@ -1,10 +1,16 @@
 {
   "pb-parent-replace-me": {
     "user_id": "parent",
-    "user_name": "Parent"
+    "user_name": "Parent",
+    "role": "user"
   },
   "pb-student-replace-me": {
     "user_id": "student",
-    "user_name": "Student"
+    "user_name": "Student",
+    "role": "user"
+  },
+  "pb-openwebui-proxy-replace-me": {
+    "role": "identity_proxy",
+    "user_name": "OpenWebUI Service Proxy"
   }
 }
