@@ -90,3 +90,20 @@ Example Antigravity hook configuration (`~/.gemini/antigravity/hooks.json`) poin
   }
 }
 ```
+
+---
+
+## 5. Future Expansion Checkpoints: Cold Search (`Infino`) & Safe RL Trajectories
+
+Review usage logs (`brain_status`, `flywheel/sessions.jsonl`, Open WebUI DB size) periodically before adding infrastructure:
+
+| Trigger Metric | Threshold to Check | Action to Consider |
+| :--- | :--- | :--- |
+| **Repo / Trace Corpus Size** | >50k files across active repos or >50k archived turns where `rg`/FTS5 slows down | Benchmark embedded `infino` / `supergrep` locally using `qwen3-embedding-4b-4bit` (`oMLX`, pinned offline, local disk storage only) |
+| **Personal-Brain Recall Latency** | p95 `brain_recall` > `250 ms` or DB > `100k` episodes | Archive consolidated old episodes cleanly into cold Parquet while keeping active facts & entity graph in SQLite WAL |
+| **RL / SFT / DPO Post-Training Readiness** | >1,000 curated opt-in preferences + passing `harness_lab` trajectories | Turn captured `(prompt, chosen_response, rejected_retry)` pairs and verified coding diffs into local MLX LoRA / DPO fine-tunes |
+
+### Safe Trajectory Capture Design for Future RL / Fine-Tuning
+- **Separate Raw Trajectories from Memory:** Keep long-term semantic memory (`brain.db`) clean while storing opted-in raw turns under per-user `0600` JSONL logs (`~/.personal-brain/trajectories/<canonical_user_id>/YYYY-MM.jsonl`).
+- **Capture Rich Signals:** Record the injected `<personal_intelligence>` prompt context, model ID, reasoning tokens (`reasoning_content`), tool inputs/outputs, plus outcome/preference markers (**Open WebUI message ratings**, **"Regenerate" retry pairs `(rejected, accepted)`**, and verifier **`pass`/`fail`** scores in `harness_lab`).
+- **Consent & Redaction First:** Default `consent_for_training: false` per household account, honor `X-No-Log: 1` bypass headers, strip Bearer/API credentials before writing, and purge deleted threads/users cleanly before curating any training dataset.

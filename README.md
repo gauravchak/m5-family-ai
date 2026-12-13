@@ -117,3 +117,20 @@ claude-local -p "Reply OK"
 - **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** — `config.json` schema, modular `pyproject.toml` extras, 48 GB RAM eviction behavior, and complete env var table.
 - **[docs/HARNESS_OPTIMIZATION.md](docs/HARNESS_OPTIMIZATION.md)** — Running `--dry-check`, A/B comparing harnesses, and adding private repo tasks in `tasks/custom_tasks.py` *(worktrees evaluate committed `HEAD` snapshots)*.
 - **Safety & Verification:** Run `python scripts/secret_audit.py` and `pytest -v` before pushing changes.
+
+---
+
+## Periodic Usage Checks & Future Expansion Options
+
+Keep the core stack minimal (`SQLite WAL + FTS5 + sqlite-vec` and `ripgrep`) until real household/developer usage crosses clear thresholds:
+
+1. **Cold Search / Multi-Repo Indexing (`infino-ai/infino` & `supergrep`):**
+   - **Today (Keep Off):** `Personal-Brain` needs transactional bi-temporal updates (`valid_to`, `utility_count`) across modest per-user databases, and `harness_lab` uses fast in-repo `ripgrep` + AST outlines. Adding Parquet indexing or an `npx` MCP package adds runtime dependencies with little gain at small scale.
+   - **When to Re-Evaluate:** Check quarterly whether (a) cold PDF/document/trace archives exceed ~`50k+` chunks, (b) coding agents routinely work across huge multi-repo trees where exploration turns fail, or (c) `Personal-Brain` p95 recall slows past `250 ms`. If triggered, keep embeddings local via `qwen3-embedding-4b-4bit`, pin versions offline, and run `supergrep` read-only on disk rather than cloud targets.
+2. **Consent-Gated Family History & Future RL / Post-Training Flywheel:**
+   - **Goal:** Currently, `Personal-Brain` retains short episode summaries (`episodes`) and `harness_lab` logs coding traces (`flywheel/`). To train custom LoRAs or run DPO/RL post-training later, we should preserve **full opt-in trajectories** safely (system + recalled context, assistant `<think>` / response, tool outputs, latency, and **implicit preference signals** such as Open WebUI thumbs-up/down, "Regenerate" retries, and follow-up corrections).
+   - **Non-Negotiable Safety Guardrails Before Enabling:**
+     - Explicit **per-user opt-in** (`consent_for_training`) plus a per-chat incognito bypass (`X-No-Log: 1`).
+     - Strict per-user on-disk segregation (`~/.personal-brain/trajectories/<user_id>/`, `0700`/`0600`, write-only, never exposed over LAN).
+     - Automated secret redaction + "Right to Forget" purge coupled to memory deletion.
+   - See [docs/HARNESS_OPTIMIZATION.md](docs/HARNESS_OPTIMIZATION.md#L93) for metrics to track and future RL curation notes.
