@@ -49,6 +49,7 @@ def run_agent(
     max_tokens: int = 4096,
     thinking_budget: int = 1024,
     wall_budget_s: float = 360.0,
+    preserve_reasoning: bool = True,
 ) -> AgentRunResult:
     v1_tools = WorkspaceToolsV1(
         tools.root,
@@ -125,6 +126,8 @@ def run_agent(
         )
 
         assistant_msg: dict[str, Any] = {"role": "assistant", "content": resp.content or None}
+        if preserve_reasoning and resp.reasoning:
+            assistant_msg["reasoning_content"] = resp.reasoning
         if resp.tool_calls:
             assistant_msg["tool_calls"] = resp.tool_calls
         messages.append(assistant_msg)

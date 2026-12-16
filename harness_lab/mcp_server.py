@@ -55,6 +55,10 @@ def _default_brain_url() -> str:
 
 
 DEFAULT_MODEL = "qwen4-35b-a3b-oq4e"
+DEFAULT_PRESERVE_REASONING = (
+    os.environ.get("HARNESS_PRESERVE_REASONING", "1").strip().lower()
+    not in ("0", "false", "no")
+)
 DEFAULT_OMLX_URL = _default_omlx_url()
 DEFAULT_BRAIN_URL = _default_brain_url()
 DEFAULT_BRAIN_USER = os.environ.get("PERSONAL_BRAIN_USER", "default")
@@ -254,6 +258,7 @@ def _execute_one_attempt(
     temperature: float,
     attempt_idx: int,
     run_dir: pathlib.Path,
+    preserve_reasoning: bool = DEFAULT_PRESERVE_REASONING,
 ) -> dict[str, Any]:
     py_bin, extra_pypath = _detect_python_and_pypath(repo)
     spec = TaskSpec(
@@ -276,6 +281,7 @@ def _execute_one_attempt(
             client,
             max_turns=max_turns,
             temperature=temperature,
+            preserve_reasoning=preserve_reasoning,
         )
         t_v = time.perf_counter()
         if verify_cmd.strip():
@@ -297,7 +303,8 @@ def _execute_one_attempt(
         "temperature": temperature,
         "passed": bool(passed),
         "model": model,
-        "harness_version": harness_v1.HARNESS_VERSION,
+        "harness_version": f"{harness_v1.HARNESS_VERSION}+hu1" if preserve_reasoning else harness_v1.HARNESS_VERSION,
+        "preserve_reasoning": bool(preserve_reasoning),
         "turns": agent_res.turns,
         "tool_calls_count": agent_res.tool_calls_count,
         "prompt_tokens": agent_res.prompt_tokens,
@@ -332,6 +339,7 @@ def local_solve_subtask(
     model: str = DEFAULT_MODEL,
     max_turns: int = 28,
     use_brain: bool = True,
+    preserve_reasoning: bool = DEFAULT_PRESERVE_REASONING,
 ) -> dict[str, Any]:
     """Delegate a coding or ML subtask to the local M5 Pro harness in an isolated git worktree.
 
@@ -347,6 +355,7 @@ def local_solve_subtask(
         model: Local oMLX model ID (default: `"qwen4-35b-a3b-oq4e"`).
         max_turns: Maximum tool-calling turns per attempt (default: 28).
         use_brain: Inject Personal-Brain (`persona="coder"`) context and log run outcome asynchronously.
+        preserve_reasoning: Preserve assistant `reasoning_content` across tool-call turns (`H-U1`, default: True).
     """
     repo = _resolve_repo_path(repo_path)
     if mode not in ("auto", "fast", "best_of_3"):
@@ -401,6 +410,7 @@ def local_solve_subtask(
             temperature=0.0,
             attempt_idx=0,
             run_dir=run_dir,
+            preserve_reasoning=preserve_reasoning,
         )
         results.append(a0)
         if mode == "auto" and not a0["passed"]:
@@ -417,6 +427,7 @@ def local_solve_subtask(
                         temperature=0.35,
                         attempt_idx=i,
                         run_dir=run_dir,
+                        preserve_reasoning=preserve_reasoning,
                     )
                     for i in (1, 2)
                 ]
@@ -436,6 +447,7 @@ def local_solve_subtask(
                     temperature=t,
                     attempt_idx=i,
                     run_dir=run_dir,
+                    preserve_reasoning=preserve_reasoning,
                 )
                 for i, t in enumerate(temps)
             ]
@@ -722,13 +734,14 @@ def local_quick_ask(
             need_final_synthesis = False
             break
 
-        messages.append(
-            {
-                "role": "assistant",
-                "content": resp.content or None,
-                "tool_calls": resp.tool_calls,
-            }
-        )
+        assistant_msg: dict[str, Any] = {
+            "role": "assistant",
+            "content": resp.content or None,
+            "tool_calls": resp.tool_calls,
+        }
+        if DEFAULT_PRESERVE_REASONING and resp.reasoning:
+            assistant_msg["reasoning_content"] = resp.reasoning
+        messages.append(assistant_msg)
         if len(resp.tool_calls) > 1:
             with concurrent.futures.ThreadPoolExecutor(
                 max_workers=min(4, len(resp.tool_calls))
@@ -820,7 +833,12 @@ def local_stack_status() -> dict[str, Any]:
         "omlx_error": omlx_err,
         "live_models": models,
         "default_model": DEFAULT_MODEL,
-        "active_harness": harness_v1.HARNESS_VERSION,
+        "active_harness": (
+            f"{harness_v1.HARNESS_VERSION}+hu1"
+            if DEFAULT_PRESERVE_REASONING
+            else harness_v1.HARNESS_VERSION
+        ),
+        "preserve_reasoning": DEFAULT_PRESERVE_REASONING,
         "flywheel_mcp_runs": runs_total,
         "flywheel_mcp_passed": runs_passed,
         "flywheel_hook_events": hook_events,

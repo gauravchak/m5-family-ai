@@ -51,6 +51,7 @@ def run_agent(
     max_tokens: int = 4096,
     thinking_budget: int = 1536,
     wall_budget_s: float | None = None,
+    preserve_reasoning: bool = True,
 ) -> AgentRunResult:
     if wall_budget_s is None:
         wall_budget_s = float(os.environ.get("HARNESS_WALL_BUDGET_S", "360.0"))
@@ -123,6 +124,8 @@ def run_agent(
         )
 
         assistant_msg: dict[str, Any] = {"role": "assistant", "content": resp.content or None}
+        if preserve_reasoning and resp.reasoning:
+            assistant_msg["reasoning_content"] = resp.reasoning
         if resp.tool_calls:
             assistant_msg["tool_calls"] = resp.tool_calls
         messages.append(assistant_msg)
